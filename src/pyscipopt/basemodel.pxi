@@ -186,10 +186,10 @@ cdef class BaseModel:
     cdef _getOrCreateVar(self, SCIP_VAR* scip_var):
         """Get existing Variable wrapper or create and track a new one."""
         cdef size_t ptr = <size_t>scip_var
+        cdef Variable pyVar = self._modelvars.get(ptr)
         cdef type var_type
-        cdef Variable pyVar
-        if ptr in self._modelvars:
-            return self._modelvars[ptr]
+        if pyVar is not None:
+            return pyVar
         if scip_var == NULL:
             raise Warning("cannot create Variable with SCIP_VAR* == NULL")
         var_type = ExactVariable if SCIPvarIsExact(scip_var) else Variable
