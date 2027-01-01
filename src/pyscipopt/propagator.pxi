@@ -149,11 +149,10 @@ cdef SCIP_RETCODE PyPropResProp (SCIP* scip, SCIP_PROP* prop, SCIP_VAR* infervar
     cdef SCIP_VAR* tmp
     tmp = infervar
     propdata = SCIPpropGetData(prop)
-    confvar = Variable.create(tmp)
+    PyProp = <Prop>propdata
+    confvar = PyProp.model._getOrCreateVar(tmp)
 
     #TODO: parse bdchgidx?
-
-    PyProp = <Prop>propdata
     returnvalues = PyProp.propresprop(confvar, inferinfo, _ENUMS[PY_SCIP_BOUNDTYPE][boundtype], relaxedbd)
     result_dict = returnvalues
     result[0] = result_dict.get("result", <SCIP_RESULT>result[0])

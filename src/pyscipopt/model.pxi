@@ -5,7 +5,7 @@ cdef class Column:
     """Base class holding a pointer to corresponding SCIP_COL."""
 
     @staticmethod
-    cdef create(SCIP_COL* scipcol):
+    cdef create(BaseModel model, SCIP_COL* scipcol):
         """
         Main method for creating a Column class. Is used instead of __init__.
 
@@ -24,6 +24,7 @@ cdef class Column:
             raise Warning("cannot create Column with SCIP_COL* == NULL")
         col = Column()
         col.scip_col = scipcol
+        col.model = model
         return col
 
     def getLPPos(self):
@@ -89,7 +90,7 @@ cdef class Column:
 
         """
         cdef SCIP_VAR* var = SCIPcolGetVar(self.scip_col)
-        return Variable.create(var)
+        return self.model._getOrCreateVar(var)
 
     def getPrimsol(self):
         """
@@ -158,7 +159,7 @@ cdef class Row:
     """Base class holding a pointer to corresponding SCIP_ROW."""
 
     @staticmethod
-    cdef create(SCIP_ROW* sciprow):
+    cdef create(BaseModel model, SCIP_ROW* sciprow):
         """
         Main method for creating a Row class. Is used instead of __init__.
 
@@ -177,6 +178,7 @@ cdef class Row:
             raise Warning("cannot create Row with SCIP_ROW* == NULL")
         row = Row()
         row.scip_row = sciprow
+        row.model = model
         return row
 
     @property
@@ -393,7 +395,7 @@ cdef class Row:
         """
         cdef SCIP_COL** cols = SCIProwGetCols(self.scip_row)
         cdef int i
-        return [Column.create(cols[i]) for i in range(self.getNNonz())]
+        return [Column.create(self.model, cols[i]) for i in range(self.getNNonz())]
 
     def getVals(self):
         """
@@ -441,7 +443,7 @@ cdef class NLRow:
     """Base class holding a pointer to corresponding SCIP_NLROW."""
 
     @staticmethod
-    cdef create(SCIP_NLROW* scipnlrow):
+    cdef create(BaseModel model, SCIP_NLROW* scipnlrow):
         """
         Main method for creating a NLRow class. Is used instead of __init__.
 
@@ -460,6 +462,7 @@ cdef class NLRow:
             raise Warning("cannot create NLRow with SCIP_NLROW* == NULL")
         nlrow = NLRow()
         nlrow.scip_nlrow = scipnlrow
+        nlrow.model = model
         return nlrow
 
     @property
@@ -490,7 +493,7 @@ cdef class NLRow:
         cdef SCIP_Real* lincoefs = SCIPnlrowGetLinearCoefs(self.scip_nlrow)
         cdef int nlinvars = SCIPnlrowGetNLinearVars(self.scip_nlrow)
         cdef int i
-        return [(Variable.create(linvars[i]), lincoefs[i]) for i in range(nlinvars)]
+        return [(self.model._getOrCreateVar(linvars[i]), lincoefs[i]) for i in range(nlinvars)]
 
     def getLhs(self):
         """
@@ -1680,7 +1683,7 @@ cdef class Model(BaseModel):
 
         PY_SCIP_CALL(SCIPgetLPColsData(self._scip, &cols, &ncols))
 
-        return [Column.create(cols[i]) for i in range(ncols)]
+        return [Column.create(self, cols[i]) for i in range(ncols)]
 
     def getLPRowsData(self):
         """
@@ -1697,7 +1700,7 @@ cdef class Model(BaseModel):
 
         PY_SCIP_CALL(SCIPgetLPRowsData(self._scip, &rows, &nrows))
 
-        return [Row.create(rows[i]) for i in range(nrows)]
+        return [Row.create(self, rows[i]) for i in range(nrows)]
 
     def getLPBInvRow(self, row):
         """
@@ -1797,7 +1800,7 @@ cdef class Model(BaseModel):
         rhs =  SCIPinfinity(self._scip) if rhs is None else rhs
         scip_sepa = SCIPfindSepa(self._scip, str_conversion(sepa.name))
         PY_SCIP_CALL(SCIPcreateEmptyRowSepa(self._scip, &row, scip_sepa, str_conversion(name), lhs, rhs, local, modifiable, removable))
-        PyRow = Row.create(row)
+        PyRow = Row.create(self, row)
         return PyRow
 
     def createEmptyRowUnspec(self, name="row", lhs = 0.0, rhs = None, local = True, modifiable = False, removable = True):
@@ -1828,7 +1831,7 @@ cdef class Model(BaseModel):
         lhs =  -SCIPinfinity(self._scip) if lhs is None else lhs
         rhs =  SCIPinfinity(self._scip) if rhs is None else rhs
         PY_SCIP_CALL(SCIPcreateEmptyRowUnspec(self._scip, &row, str_conversion(name), lhs, rhs, local, modifiable, removable))
-        PyRow = Row.create(row)
+        PyRow = Row.create(self, row)
         return PyRow
 
     def getRowActivity(self, Row row):
@@ -4702,7 +4705,7 @@ cdef class Model(BaseModel):
         cdef SCIP_NLROW** nlrows = SCIPgetNLPNlRows(self._scip)
         cdef int i
 
-        return [NLRow.create(nlrows[i]) for i in range(self.getNNlRows())]
+        return [NLRow.create(self, nlrows[i]) for i in range(self.getNNlRows())]
 
     def getNlRowSolActivity(self, NLRow nlrow, Solution sol = None):
         """
@@ -4990,7 +4993,7 @@ cdef class Model(BaseModel):
             raise Warning("coefficients not available for constraints of type ", constype)
 
         cdef SCIP_ROW* row = SCIPgetRowLinear(self._scip, cons.scip_cons)
-        return Row.create(row)
+        return Row.create(self, row)
 
     def getDualsolLinear(self, Constraint cons):
         """
@@ -5255,7 +5258,7 @@ cdef class Model(BaseModel):
 
         PY_SCIP_CALL(SCIPbranchVarVal(self._scip, wrapper.ptr[0], value, &downchild, &eqchild, &upchild))
 
-        return Node.create(downchild), Node.create(eqchild), Node.create(upchild)
+        return Node.create(self, downchild), Node.create(self, eqchild), Node.create(self, upchild)
 
     def calcNodeselPriority(self, Variable variable, branchdir, targetvalue):
         """

@@ -8,6 +8,7 @@ import os
 import sys
 import warnings
 import locale
+import weakref
 
 cimport cython
 from cpython cimport Py_INCREF, Py_DECREF
@@ -413,7 +414,7 @@ cdef class Event:
     """Base class holding a pointer to corresponding SCIP_EVENT."""
 
     @staticmethod
-    cdef create(SCIP_EVENT* scip_event):
+    cdef create(BaseModel model, SCIP_EVENT* scip_event):
         """
         Main method for creating an Event class. Is used instead of __init__.
 
@@ -435,6 +436,7 @@ cdef class Event:
         else:
             event = Event()
         event.event = scip_event
+        event.model = model
         return event
 
     def getType(self):
@@ -498,7 +500,7 @@ cdef class Event:
 
         """
         cdef SCIP_VAR* var = SCIPeventGetVar(self.event)
-        return Variable.create(var)
+        return self.model._getOrCreateVar(var)
 
     def getNode(self):
         """
@@ -510,7 +512,7 @@ cdef class Event:
 
         """
         cdef SCIP_NODE* node = SCIPeventGetNode(self.event)
-        return Node.create(node)
+        return Node.create(self.model, node)
 
     def getRow(self):
         """
@@ -522,7 +524,7 @@ cdef class Event:
 
         """
         cdef SCIP_ROW* row = SCIPeventGetRow(self.event)
-        return Row.create(row)
+        return Row.create(self.model, row)
 
     def __hash__(self):
         return hash(<size_t>self.event)
@@ -637,7 +639,7 @@ cdef class BoundChange:
     """Bound change."""
 
     @staticmethod
-    cdef create(SCIP_BOUNDCHG* scip_boundchg):
+    cdef create(BaseModel model, SCIP_BOUNDCHG* scip_boundchg):
         """
         Main method for creating a BoundChange class. Is used instead of __init__.
 
@@ -656,6 +658,7 @@ cdef class BoundChange:
             raise Warning("cannot create BoundChange with SCIP_BOUNDCHG* == NULL")
         boundchg = ExactBoundChange() if SCIPvarIsExact(SCIPboundchgGetVar(scip_boundchg)) else BoundChange()
         boundchg.scip_boundchg = scip_boundchg
+        boundchg.model = model
         return boundchg
 
     def getNewBound(self):
@@ -678,7 +681,7 @@ cdef class BoundChange:
         Variable
 
         """
-        return Variable.create(SCIPboundchgGetVar(self.scip_boundchg))
+        return self.model._getOrCreateVar(SCIPboundchgGetVar(self.scip_boundchg))
 
     def getBoundchgtype(self):
         """
@@ -722,7 +725,7 @@ cdef class DomainChanges:
     """Set of domain changes."""
 
     @staticmethod
-    cdef create(SCIP_DOMCHG* scip_domchg):
+    cdef create(BaseModel model, SCIP_DOMCHG* scip_domchg):
         """
         Main method for creating a DomainChanges class. Is used instead of __init__.
 
@@ -741,6 +744,7 @@ cdef class DomainChanges:
             raise Warning("cannot create DomainChanges with SCIP_DOMCHG* == NULL")
         domchg = DomainChanges()
         domchg.scip_domchg = scip_domchg
+        domchg.model = model
         return domchg
 
     def getBoundchgs(self):
@@ -754,14 +758,14 @@ cdef class DomainChanges:
         """
         cdef int nboundchgs = SCIPdomchgGetNBoundchgs(self.scip_domchg)
         cdef int i
-        return [BoundChange.create(SCIPdomchgGetBoundchg(self.scip_domchg, i))
+        return [BoundChange.create(self.model, SCIPdomchgGetBoundchg(self.scip_domchg, i))
                 for i in range(nboundchgs)]
 
 cdef class Node:
     """Base class holding a pointer to corresponding SCIP_NODE"""
 
     @staticmethod
-    cdef create(SCIP_NODE* scipnode):
+    cdef create(BaseModel model, SCIP_NODE* scipnode):
         """
         Main method for creating a Node class. Is used instead of __init__.
 
@@ -780,6 +784,7 @@ cdef class Node:
             return None
         node = Node()
         node.scip_node = scipnode
+        node.model = model
         return node
 
     def getParent(self):
@@ -791,7 +796,7 @@ cdef class Node:
         Node
 
         """
-        return Node.create(SCIPnodeGetParent(self.scip_node))
+        return Node.create(self.model, SCIPnodeGetParent(self.scip_node))
 
     def getNumber(self):
         """
@@ -944,7 +949,7 @@ cdef class Node:
         SCIPnodeGetParentBranchings(self.scip_node, branchvars, branchbounds,
                                     boundtypes, &nbranchvars, nbranchvars)
 
-        py_variables = [Variable.create(branchvars[i]) for i in range(nbranchvars)]
+        py_variables = [self.model._getOrCreateVar(branchvars[i]) for i in range(nbranchvars)]
         py_branchbounds = [branchbounds[i] for i in range(nbranchvars)]
         py_boundtypes = [_ENUMS[PY_SCIP_BOUNDTYPE][boundtypes[i]] for i in range(nbranchvars)]
         free(boundtypes)
@@ -981,7 +986,7 @@ cdef class Node:
         cdef SCIP_DOMCHG* domchg = SCIPnodeGetDomchg(self.scip_node)
         if domchg == NULL:
             return None
-        return DomainChanges.create(domchg)
+        return DomainChanges.create(self.model, domchg)
 
     def __hash__(self):
         return hash(<size_t>self.scip_node)
@@ -993,28 +998,11 @@ cdef class Node:
 cdef class Variable(Expr):
     """Is a linear expression and has SCIP_VAR*"""
 
-    @staticmethod
-    cdef create(SCIP_VAR* scipvar):
-        """
-        Main method for creating a Variable class. Is used instead of __init__.
-
-        Parameters
-        ----------
-        scipvar : SCIP_VAR*
-            A pointer to the SCIP_VAR
-
-        Returns
-        -------
-        var : Variable
-            The Python representative of the SCIP_VAR
-
-        """
-        if scipvar == NULL:
-            raise Warning("cannot create Variable with SCIP_VAR* == NULL")
-        var = ExactVariable() if SCIPvarIsExact(scipvar) else Variable()
-        var.scip_var = scipvar
-        Expr.__init__(var, {Term(var) : 1.0})
-        return var
+    def __init__(self) -> None:
+        raise TypeError(
+            "cannot create 'Variable' instances directly, "
+            "use Model.addVar() instead"
+        )
 
     @property
     def name(self):
@@ -1184,9 +1172,9 @@ cdef class Variable(Expr):
         Column
 
         """
-        cdef SCIP_COL* scip_col
-        scip_col = SCIPvarGetCol(self.scip_var)
-        return Column.create(scip_col)
+        cdef SCIP_COL* scip_col = SCIPvarGetCol(self.scip_var)
+        cdef BaseModel model = <BaseModel>self._model_ref()
+        return Column.create(model, scip_col)
 
     def getLbOriginal(self):
         """

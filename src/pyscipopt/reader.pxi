@@ -51,13 +51,13 @@ cdef SCIP_RETCODE PyReaderWrite (SCIP* scip, SCIP_READER* reader, FILE* file,
 
     PyFile = os.fdopen(fd, "w", closefd=False)
     PyName = name.decode('utf-8')
-    PyBinVars = [Variable.create(vars[i]) for i in range(nbinvars)]
-    PyIntVars = [Variable.create(vars[i]) for i in range(nbinvars, nintvars)]
-    PyImplVars = [Variable.create(vars[i]) for i in range(nintvars, nimplvars)]
-    PyContVars = [Variable.create(vars[i]) for i in range(nimplvars, ncontvars)]
-    PyFixedVars = [Variable.create(fixedvars[i]) for i in range(nfixedvars)]
-    PyConss = [Constraint.create(conss[i]) for i in range(nconss)]
     PyReader = <Reader>readerdata
+    PyBinVars = [PyReader.model._getOrCreateVar(vars[i]) for i in range(nbinvars)]
+    PyIntVars = [PyReader.model._getOrCreateVar(vars[i]) for i in range(nbinvars, nintvars)]
+    PyImplVars = [PyReader.model._getOrCreateVar(vars[i]) for i in range(nintvars, nimplvars)]
+    PyContVars = [PyReader.model._getOrCreateVar(vars[i]) for i in range(nimplvars, ncontvars)]
+    PyFixedVars = [PyReader.model._getOrCreateVar(fixedvars[i]) for i in range(nfixedvars)]
+    PyConss = [Constraint.create(conss[i]) for i in range(nconss)]
     #TODO: provide rational objoffsetexact and objscaleexact
     result_dict = PyReader.readerwrite(PyFile, PyName, transformed, objsense, objoffset, objscale,
                                        PyBinVars, PyIntVars, PyImplVars, PyContVars, PyFixedVars, startnvars,

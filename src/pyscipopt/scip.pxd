@@ -2221,18 +2221,20 @@ cdef class Expr(ExprLike):
 
 cdef class Event:
     cdef SCIP_EVENT* event
+    cdef BaseModel model
     # can be used to store problem data
     cdef public object data
     @staticmethod
-    cdef create(SCIP_EVENT* scip_event)
+    cdef create(BaseModel model, SCIP_EVENT* scip_event)
 
 cdef class Column:
     cdef SCIP_COL* scip_col
+    cdef BaseModel model
     # can be used to store problem data
     cdef public object data
 
     @staticmethod
-    cdef create(SCIP_COL* scipcol)
+    cdef create(BaseModel model, SCIP_COL* scipcol)
 
 cdef class ColumnExact:
     cdef SCIP_COLEXACT* scip_col_exact
@@ -2244,11 +2246,12 @@ cdef class ColumnExact:
 
 cdef class Row:
     cdef SCIP_ROW* scip_row
+    cdef BaseModel model
     # can be used to store problem data
     cdef public object data
 
     @staticmethod
-    cdef create(SCIP_ROW* sciprow)
+    cdef create(BaseModel model, SCIP_ROW* sciprow)
 
 cdef class RowExact:
     cdef SCIP_ROWEXACT* scip_row_exact
@@ -2260,11 +2263,12 @@ cdef class RowExact:
 
 cdef class NLRow:
     cdef SCIP_NLROW* scip_nlrow
+    cdef BaseModel model
     # can be used to store problem data
     cdef public object data
 
     @staticmethod
-    cdef create(SCIP_NLROW* scipnlrow)
+    cdef create(BaseModel model, SCIP_NLROW* scipnlrow)
 
 cdef class Solution:
     cdef SCIP_SOL* sol
@@ -2277,31 +2281,33 @@ cdef class Solution:
 
 cdef class DomainChanges:
     cdef SCIP_DOMCHG* scip_domchg
+    cdef BaseModel model
 
     @staticmethod
-    cdef create(SCIP_DOMCHG* scip_domchg)
+    cdef create(BaseModel model, SCIP_DOMCHG* scip_domchg)
 
 cdef class BoundChange:
     cdef SCIP_BOUNDCHG* scip_boundchg
+    cdef BaseModel model
 
     @staticmethod
-    cdef create(SCIP_BOUNDCHG* scip_boundchg)
+    cdef create(BaseModel model, SCIP_BOUNDCHG* scip_boundchg)
 
 cdef class Node:
     cdef SCIP_NODE* scip_node
+    cdef BaseModel model
     # can be used to store problem data
     cdef public object data
 
     @staticmethod
-    cdef create(SCIP_NODE* scipnode)
+    cdef create(BaseModel model, SCIP_NODE* scipnode)
 
 cdef class Variable(Expr):
     cdef SCIP_VAR* scip_var
+    cdef object _model_ref
     # can be used to store problem data
     cdef public object data
 
-    @staticmethod
-    cdef create(SCIP_VAR* scipvar)
 
     cpdef size_t ptr(self) noexcept
     cpdef int getIndex(self) noexcept

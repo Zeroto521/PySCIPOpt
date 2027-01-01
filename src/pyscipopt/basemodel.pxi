@@ -186,9 +186,18 @@ cdef class BaseModel:
     cdef _getOrCreateVar(self, SCIP_VAR* scip_var):
         """Get existing Variable wrapper or create and track a new one."""
         cdef size_t ptr = <size_t>scip_var
+        cdef type var_type
+        cdef Variable pyVar
         if ptr in self._modelvars:
             return self._modelvars[ptr]
-        pyVar = Variable.create(scip_var)
+        if scip_var == NULL:
+            raise Warning("cannot create Variable with SCIP_VAR* == NULL")
+        var_type = ExactVariable if SCIPvarIsExact(scip_var) else Variable
+        pyVar = var_type.__new__(var_type)
+        pyVar.scip_var = scip_var
+        pyVar.terms = {Term(pyVar): 1.0}
+        # Keep the Model disposable while a Variable wrapper is still alive.
+        pyVar._model_ref = weakref.ref(self)
         self._modelvars[ptr] = pyVar
         return pyVar
 
@@ -624,7 +633,7 @@ cdef class BaseModel:
         Node
 
         """
-        return Node.create(SCIPgetFocusNode(self._scip))
+        return Node.create(self, SCIPgetFocusNode(self._scip))
 
     def getFocusDepth(self):
         """
@@ -650,7 +659,7 @@ cdef class BaseModel:
             (e.g., after the problem has been solved to optimality).
 
         """
-        return Node.create(SCIPgetRootNode(self._scip))
+        return Node.create(self, SCIPgetRootNode(self._scip))
 
     def getCurrentNode(self):
         """
@@ -661,7 +670,7 @@ cdef class BaseModel:
         Node
 
         """
-        return Node.create(SCIPgetCurrentNode(self._scip))
+        return Node.create(self, SCIPgetCurrentNode(self._scip))
 
     def wasNodeLastBranchParent(self, Node node=None):
         """
@@ -723,7 +732,7 @@ cdef class BaseModel:
             (e.g., if the nodes belong to different trees).
 
         """
-        return Node.create(SCIPnodesGetCommonAncestor(node1.scip_node, node2.scip_node))
+        return Node.create(self, SCIPnodesGetCommonAncestor(node1.scip_node, node2.scip_node))
 
     def getDepth(self):
         """
@@ -1296,7 +1305,7 @@ cdef class BaseModel:
         Node
 
         """
-        return Node.create(SCIPgetBestChild(self._scip))
+        return Node.create(self, SCIPgetBestChild(self._scip))
     
     def getChildren(self):
         """
@@ -1313,7 +1322,7 @@ cdef class BaseModel:
 
         PY_SCIP_CALL(SCIPgetChildren(self._scip, &_children, &n_children))
 
-        return [Node.create(_children[i]) for i in range(n_children)]
+        return [Node.create(self, _children[i]) for i in range(n_children)]
 
     def getSiblings(self):
         """
@@ -1330,7 +1339,7 @@ cdef class BaseModel:
 
         PY_SCIP_CALL(SCIPgetSiblings(self._scip, &_siblings, &n_siblings))
 
-        return [Node.create(_siblings[i]) for i in range(n_siblings)]
+        return [Node.create(self, _siblings[i]) for i in range(n_siblings)]
     
     def getLeaves(self):
         """
@@ -1347,7 +1356,7 @@ cdef class BaseModel:
 
         PY_SCIP_CALL(SCIPgetLeaves(self._scip, &_leaves, &n_leaves))
 
-        return [Node.create(_leaves[i]) for i in range(n_leaves)]
+        return [Node.create(self, _leaves[i]) for i in range(n_leaves)]
     
     def getBestSibling(self):
         """
@@ -1358,7 +1367,7 @@ cdef class BaseModel:
         Node
 
         """
-        return Node.create(SCIPgetBestSibling(self._scip))
+        return Node.create(self, SCIPgetBestSibling(self._scip))
 
     def getPrioChild(self):
         """
@@ -1370,7 +1379,7 @@ cdef class BaseModel:
         Node
 
         """
-        return Node.create(SCIPgetPrioChild(self._scip))
+        return Node.create(self, SCIPgetPrioChild(self._scip))
 
     def getPrioSibling(self):
         """Gets the best sibling of the focus node w.r.t.
@@ -1381,7 +1390,7 @@ cdef class BaseModel:
         Node
 
         """
-        return Node.create(SCIPgetPrioSibling(self._scip))
+        return Node.create(self, SCIPgetPrioSibling(self._scip))
 
     def getBestLeaf(self):
         """Gets the best leaf from the node queue w.r.t. the node selection strategy.
@@ -1391,7 +1400,7 @@ cdef class BaseModel:
         Node
 
         """
-        return Node.create(SCIPgetBestLeaf(self._scip))
+        return Node.create(self, SCIPgetBestLeaf(self._scip))
 
     def getBestNode(self):
         """Gets the best node from the tree (child, sibling, or leaf) w.r.t. the node selection strategy.
@@ -1401,7 +1410,7 @@ cdef class BaseModel:
         Node
 
         """
-        return Node.create(SCIPgetBestNode(self._scip))
+        return Node.create(self, SCIPgetBestNode(self._scip))
 
     def getBestboundNode(self):
         """Gets the node with smallest lower bound from the tree (child, sibling, or leaf).
@@ -1411,7 +1420,7 @@ cdef class BaseModel:
         Node
 
         """
-        return Node.create(SCIPgetBestboundNode(self._scip))
+        return Node.create(self, SCIPgetBestboundNode(self._scip))
 
     def getOpenNodes(self):
         """
@@ -1437,9 +1446,9 @@ cdef class BaseModel:
 
         PY_SCIP_CALL(SCIPgetOpenNodesData(self._scip, &_leaves, &_children, &_siblings, &_nleaves, &_nchildren, &_nsiblings))
 
-        leaves   = [Node.create(_leaves[i]) for i in range(_nleaves)]
-        children = [Node.create(_children[i]) for i in range(_nchildren)]
-        siblings = [Node.create(_siblings[i]) for i in range(_nsiblings)]
+        leaves   = [Node.create(self, _leaves[i]) for i in range(_nleaves)]
+        children = [Node.create(self, _children[i]) for i in range(_nchildren)]
+        siblings = [Node.create(self, _siblings[i]) for i in range(_nsiblings)]
 
         return leaves, children, siblings
 
@@ -2026,7 +2035,7 @@ cdef class BaseModel:
         cdef _VarArray wrapper = _VarArray(variable)
 
         PY_SCIP_CALL(SCIPbranchVar(self._scip, wrapper.ptr[0], &downchild, &eqchild, &upchild))
-        return Node.create(downchild), Node.create(eqchild), Node.create(upchild)
+        return Node.create(self, downchild), Node.create(self, eqchild), Node.create(self, upchild)
 
     def createChild(self, nodeselprio, estimate):
         """
@@ -2047,7 +2056,7 @@ cdef class BaseModel:
         """
         cdef SCIP_NODE* child
         PY_SCIP_CALL(SCIPcreateChild(self._scip, &child, nodeselprio, estimate))
-        return Node.create(child)
+        return Node.create(self, child)
 
     def inRepropagation(self):
         """

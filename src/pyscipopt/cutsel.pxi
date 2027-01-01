@@ -78,8 +78,8 @@ cdef SCIP_RETCODE PyCutselSelect (SCIP* scip, SCIP_CUTSEL* cutsel, SCIP_ROW** cu
   PyCutsel = <Cutsel>cutseldata
 
   # translate cuts to python
-  pycuts = [Row.create(cuts[i]) for i in range(ncuts)]
-  pyforcedcuts = [Row.create(forcedcuts[i]) for i in range(nforcedcuts)]
+  pycuts = [Row.create(PyCutsel.model, cuts[i]) for i in range(ncuts)]
+  pyforcedcuts = [Row.create(PyCutsel.model, forcedcuts[i]) for i in range(nforcedcuts)]
   result_dict = PyCutsel.cutselselect(pycuts, pyforcedcuts, root, maxnselectedcuts)
 
   # Retrieve the sorted cuts. Note that these do not need to be returned explicitly in result_dict.

@@ -91,5 +91,6 @@ cdef SCIP_RETCODE PyEventExec (SCIP* scip, SCIP_EVENTHDLR* eventhdlr, SCIP_EVENT
     PyEventhdlr = getPyEventhdlr(eventhdlr)
     PyEvent = Event()
     PyEvent.event = event
+    PyEvent.model = PyEventhdlr.model
     PyEventhdlr.eventexec(PyEvent)
     return SCIP_OKAY
